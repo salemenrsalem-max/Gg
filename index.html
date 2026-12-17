@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>DoseCalc Pro</title>
+<meta name="claude:search" content="A pharmacist tool for managing a personal drug library and calculating doses by weight, age, body surface area or fixed dose, with mL volume conversion, barcode lookup, automatic local storage and JSON/CSV backup. Works offline in the browser, similar to a paediatric dose calculator.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--tx:#0f1b2d;--mu:#5b6b82;--pr:#0a7ea4;--pr2:#e3f4fa;--bd:#dbe3ee;--er:#b91c1c;--wb:#fef3c7;--wt:#78350f;--eb:#fee2e2;--et:#7f1d1d;--sh:0 6px 20px rgba(15,27,45,.08);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b1220;--card:#131c2e;--tx:#e8eef8;--mu:#9badc6;--pr:#38bdf8;--pr2:#16324a;--bd:#243249;--wb:#4a3a10;--wt:#fde68a;--eb:#4c1d1d;--et:#fecaca;--sh:none}}
+:root[data-theme=dark]{--bg:#0b1220;--card:#131c2e;--tx:#e8eef8;--mu:#9badc6;--pr:#38bdf8;--pr2:#16324a;--bd:#243249;--wb:#4a3a10;--wt:#fde68a;--eb:#4c1d1d;--et:#fecaca;--sh:none}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+main{padding:16px 14px 96px;max-width:760px;margin:auto}h1,h2,h3{margin:.2em 0}.mu{color:var(--mu);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;box-shadow:var(--sh);margin:0 0 12px}
+.fx .drug{transition:transform .2s}.fx .drug:hover{transform:perspective(600px) rotateX(2deg) translateY(-2px)}.drug{cursor:pointer}
+button{font:inherit;border:0;border-radius:12px;padding:12px 16px;background:var(--pr);color:var(--card);cursor:pointer;min-height:44px}
+button.g{background:var(--pr2);color:var(--pr)}button.d{background:var(--er);color:#fff}
+input,select,textarea{font:inherit;width:100%;padding:12px;border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--tx);min-height:44px}
+label{display:block;font-size:.85rem;color:var(--mu);margin:8px 0 2px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 130px}.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.big input{font-size:1.35rem;font-weight:600}.warn,.err{border-radius:12px;padding:10px;margin:8px 0}.warn{background:var(--wb);color:var(--wt)}.err{background:var(--eb);color:var(--et)}
+.big1{font-size:1.9rem;font-weight:700;color:var(--pr)}.kv{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--bd)}.kv span:first-child{color:var(--mu)}
+#nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));z-index:5}
+#nav button{flex:1;background:none;color:var(--mu);padding:6px 2px;font-size:.7rem;min-height:52px}#nav button.on{color:var(--pr);font-weight:700}#nav i{display:block;font-style:normal;font-size:1.3rem}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:20px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}#toast.show{opacity:1}
+.stage{perspective:500px;flex:none!important;padding:0 20px}.cap{width:90px;height:34px;border-radius:17px;background:linear-gradient(90deg,var(--pr) 50%,#fff 50%);border:1px solid var(--bd);box-shadow:0 8px 14px rgba(0,0,0,.2);transform:rotateZ(-25deg)}
+.fx .cap{animation:sp 7s linear infinite}@keyframes sp{to{transform:rotateZ(-25deg) rotateY(360deg)}}@media(prefers-reduced-motion:reduce){.fx .cap{animation:none}.fx .drug:hover{transform:none}}
+@media(min-width:768px){#nav{top:0;bottom:auto;right:auto;width:200px;flex-direction:column;border-top:0;border-right:1px solid var(--bd);padding:20px 10px}#nav button{flex:none;text-align:left;font-size:1rem;display:flex;gap:10px;align-items:center;padding:10px 14px;min-height:44px}#nav i{display:inline;font-size:1.1rem}
+main{margin-left:200px;max-width:none;padding:28px 36px}.g2{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}}
+@media print{#nav,button,.warn.np{display:none}main{margin:0;padding:0}}
+</style></head><body><nav id="nav"></nav><main id="main"></main><div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NOTICE='All medication dosing information and calculation results must be verified against an authoritative reference and the patient’s clinical circumstances before administration.';
+const FREQ=[['Once daily',1],['Twice daily',2],['Three times daily',3],['Four times daily',4],['Five times daily',5],['Every 4 hours',6],['Every 6 hours',4],['Every 8 hours',3],['Every 12 hours',2],['Every 24 hours',1],['Custom',0]];
+const UN=['mg','mcg','g','IU'],FORMS=['Tablet','Capsule','Syrup','Suspension','Drops','Injection','Cream','Ointment','Inhaler','Suppository','Powder','Other'];
+const METH={kgdose:'Per kg, per dose (mg/kg/dose)',kgday:'Per kg, per day (mg/kg/day, divided by frequency)',bsadose:'Per m² BSA, per dose',bsaday:'Per m² BSA, per day',age:'Age-based rules (dose per administration)',fixed:'Fixed dose per administration'};
+const SUF={kgdose:'/kg/dose',kgday:'/kg/day',bsadose:'/m²/dose',bsaday:'/m²/day',fixed:' per administration'};
+/* ===== Calculation engine (UI-independent) ===== */
+const E={
+kg:(w,u)=>u==='g'?w/1000:u==='lb'?w*0.45359237:w,
+mo:(a,u)=>u==='days'?a/30.4375:u==='years'?a*12:a,
+bsa:(h,w)=>Math.sqrt(h*w/3600),M:{mg:1,mcg:.001,g:1000},
+parse(t){const rules=[],bad=[];(t||'').split('\n').map(s=>s.trim()).filter(Boolean).forEach(l=>{const m=l.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)?\s*:\s*(\d+(?:\.\d+)?)$/);if(!m)return bad.push(l);const lo=+m[1],hi=m[2]===undefined?Infinity:+m[2];if(hi<=lo)return bad.push(l);rules.push({lo,hi,d:+m[3]})});return{rules,bad}},
+vol(d,du,c){if(!c)return{n:'Concentration not set; volume not calculated'};if(!(c.a>0&&c.v>0))return{e:'Concentration needs an amount and a volume greater than 0'};if((du==='IU')!==(c.u==='IU'))return{e:'Cannot convert between mass units and IU without a defined conversion factor'};return{v:du==='IU'?d/(c.a/c.v):d*E.M[du]/(c.a*E.M[c.u]/c.v)}},
+calc(i){const er=[],wn=[],ok=v=>typeof v==='number'&&isFinite(v),m=i.method,u=i.unit;let per,daily,f,kg,b,mo;
+if(!ok(i.n)||i.n<=0)er.push('Administrations per day must be greater than 0');else if(i.n>24)wn.push('More than 24 administrations per day: check frequency');
+if(m!=='age'&&!(ok(i.dose)&&i.dose>=0))er.push('Protocol dose is missing or invalid');
+if(i.bad&&i.bad.length)er.push('Invalid age rule(s): '+i.bad.join(' | '));
+if(/^(kg|bsa)/.test(m)){if(!ok(i.w)||i.w<=0)er.push('Weight must be greater than 0');else{kg=E.kg(i.w,i.wUnit);if(kg>300||kg<0.3)wn.push('Weight looks unusual ('+kg.toPrecision(4)+' kg): verify the unit')}}
+else if(ok(i.w)&&i.w<0)er.push('Weight cannot be negative');
+if(/^bsa/.test(m)){if(!ok(i.h)||i.h<=0)er.push('Height (cm) is required for BSA dosing');else if(i.h>250||i.h<30)wn.push('Height looks unusual: verify cm')}
+if(m==='age'){if(!ok(i.age)||i.age<0)er.push('Valid patient age is required for age-based dosing');else{mo=E.mo(i.age,i.ageUnit);if(!(i.rules&&i.rules.length))er.push('No age rules defined in this protocol')}}
+else if(ok(i.age)&&i.age<0)er.push('Age cannot be negative');
+if(er.length)return{er,wn};
+if(/^bsa/.test(m))b=E.bsa(i.h,kg);
+if(m==='kgdose'){per=kg*i.dose;daily=per*i.n;f=`${kg} kg × ${i.dose} ${u}/kg/dose = ${per} ${u}/dose; × ${i.n}/day`}
+else if(m==='kgday'){daily=kg*i.dose;per=daily/i.n;f=`${kg} kg × ${i.dose} ${u}/kg/day = ${daily} ${u}/day; ÷ ${i.n} administrations`}
+else if(m==='bsadose'){per=b*i.dose;daily=per*i.n;f=`BSA ${b} m² (Mosteller) × ${i.dose} ${u}/m²/dose; × ${i.n}/day`}
+else if(m==='bsaday'){daily=b*i.dose;per=daily/i.n;f=`BSA ${b} m² (Mosteller) × ${i.dose} ${u}/m²/day; ÷ ${i.n} administrations`}
+else if(m==='age'){const r=i.rules.find(x=>mo>=x.lo&&mo<x.hi);if(!r)return{er:['No age range matches '+mo.toPrecision(4)+' months. Nothing was assumed.'],wn};per=r.d;daily=per*i.n;f=`Age ${mo.toPrecision(4)} months in rule ${r.lo}–${r.hi===Infinity?'∞':r.hi} months: ${r.d} ${u}/dose; × ${i.n}/day`}
+else{per=i.dose;daily=per*i.n;f=`Fixed ${i.dose} ${u}/dose × ${i.n}/day`}
+const L=i.lim||{},cmp=[];
+if(ok(L.maxS)&&per>L.maxS)wn.push(`Dose per administration exceeds maximum single dose (${L.maxS} ${u})`);
+if(ok(L.maxD)&&daily>L.maxD)wn.push(`Total daily dose exceeds maximum daily dose (${L.maxD} ${u})`);
+if(ok(L.min)&&per<L.min)wn.push(`Dose per administration is below configured minimum (${L.min} ${u})`);
+if(ok(L.maxS))cmp.push(`Single: ${(per/L.maxS*100).toFixed(1)}% of max ${L.maxS} ${u}`);if(ok(L.maxD))cmp.push(`Daily: ${(daily/L.maxD*100).toFixed(1)}% of max ${L.maxD} ${u}`);
+return{per,daily,n:i.n,kg,bsa:b,mo,f,wn,cmp,vol:E.vol(per,u,i.conc)}},
+tests(){const T=[],ap=(a,b,e=1e-6)=>Math.abs(a-b)<e,t=(n,c)=>T.push([n,!!c]),B={method:'kgdose',dose:10,unit:'mg',w:20,wUnit:'kg',n:3};
+let r=E.calc(B);t('mg/kg/dose 20 kg × 10 = 200 mg; 600/day',ap(r.per,200)&&ap(r.daily,600));
+r=E.calc({...B,method:'kgday',dose:30,w:10});t('mg/kg/day 10 kg × 30 ÷ 3 = 100; 300/day',ap(r.per,100)&&ap(r.daily,300));
+r=E.calc({...B,method:'bsadose',dose:100,h:170,w:70});t('Mosteller BSA 170 cm / 70 kg',ap(r.bsa,Math.sqrt(11900/3600))&&ap(r.per,r.bsa*100));
+r=E.calc({...B,method:'bsaday',dose:90,h:100,w:36,n:2});t('BSA per day: 1.0 m² × 90 ÷ 2 = 45',ap(r.bsa,1)&&ap(r.per,45));
+t('lb → kg',ap(E.kg(22.0462,'lb'),10,1e-3));t('g → kg',ap(E.kg(3500,'g'),3.5));
+const R=E.parse('0-12:50\n12-:100'),A=(a,u)=>E.calc({method:'age',unit:'mg',rules:R.rules,age:a,ageUnit:u,n:2});
+t('age rule 6 months → 50',A(6,'months').per===50);t('age boundary 12 months → 100',A(12,'months').per===100);t('age 2 years → 100',A(2,'years').per===100);t('age 30 days → 50',A(30,'days').per===50);
+t('age rule gap → error',E.calc({method:'age',unit:'mg',rules:E.parse('5-10:1').rules,age:1,ageUnit:'months',n:1}).er);
+t('fixed dose 500 × 4',E.calc({method:'fixed',dose:500,unit:'mg',n:4}).daily===2000);
+t('250 mg/5 mL, 125 mg → 2.5 mL',ap(E.vol(125,'mg',{a:250,u:'mg',v:5}).v,2.5));t('500 mcg at 1 mg/mL → 0.5 mL',ap(E.vol(500,'mcg',{a:1,u:'mg',v:1}).v,.5));t('1 g at 250 mg/5 mL → 20 mL',ap(E.vol(1,'g',{a:250,u:'mg',v:5}).v,20));
+t('IU ↔ mg refused',E.vol(10,'mg',{a:100,u:'IU',v:1}).e&&E.vol(10,'IU',{a:5,u:'mg',v:1}).e);t('IU with IU ok',ap(E.vol(1000,'IU',{a:500,u:'IU',v:1}).v,2));
+t('no concentration → no volume',E.vol(5,'mg',null).n);
+t('weight 0 rejected',E.calc({...B,w:0}).er);t('negative weight rejected',E.calc({...B,w:-3}).er);t('n = 0 rejected (no ÷0)',E.calc({...B,method:'kgday',n:0}).er);t('missing dose rejected',E.calc({...B,dose:null}).er);t('missing height for BSA',E.calc({...B,method:'bsadose',h:null}).er);t('negative age rejected',E.calc({...B,age:-1}).er);
+r=E.calc({...B,lim:{maxS:150,maxD:500}});t('max single + daily warnings',r.wn.length===2);r=E.calc({...B,lim:{min:300}});t('below-minimum warning',r.wn.length===1);
+return T}};
+/* ===== Storage (IndexedDB) ===== */
+const DB={db:null,open(){return new Promise((ok,no)=>{const r=indexedDB.open('dosecalc',1);r.onupgradeneeded=()=>['drugs','hist','meta'].forEach(n=>r.result.createObjectStore(n,{keyPath:n==='meta'?'k':'id'}));r.onsuccess=()=>{this.db=r.result;ok()};r.onerror=()=>no(r.error)})},
+tx(s,m,f){return new Promise((ok,no)=>{if(!this.db)return ok();const t=this.db.transaction(s,m);const q=f(t.objectStore(s));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error)})},
+all(s){return this.tx(s,'readonly',o=>o.getAll())},put(s,v){return this.tx(s,'readwrite',o=>o.put(v)).catch(()=>toast('Save failed'))},del(s,k){return this.tx(s,'readwrite',o=>o.delete(k))},clr(s){return this.tx(s,'readwrite',o=>o.clear())}};
+/* ===== State & helpers ===== */
+const uid=()=>Math.random().toString(36).slice(2)+Date.now().toString(36);
+let S={v:'home',drugs:[],hist:[],q:'',cat:'',set:{theme:'auto',dec:2,fx:true},ed:null,c:{au:'years',wu:'kg',fr:0,cu:'mg'},res:null,scan:null,del:null};
+const drug=id=>S.drugs.find(d=>d.id===id),norm=s=>String(s||'').replace(/\D/g,'').replace(/^0+/,''),bcode=c=>{const m=String(c).match(/^\(?01\)?(\d{14})/);return norm(m?m[1]:c)},findBC=c=>{const n=bcode(c);return n&&S.drugs.find(d=>norm(d.bc)===n)};
+const N=v=>v===''||v==null?null:Number(v),blank=bc=>({id:uid(),gen:'',brand:'',cat:'',ing:'',form:'Tablet',route:'Oral',strength:'',manu:'',bc:bc||'',unit:'mg',conc:null,lim:{},notes:'',protos:[],fav:0,arch:0,lu:0});
+const mlabel=(p,d)=>p.method==='age'?'Age-based rules (dose per administration)':`${p.dose} ${d.unit}${SUF[p.method]}`;
+function toast(t){const e=$('#toast');e.textContent=t;e.className='show';clearTimeout(toast.t);toast.t=setTimeout(()=>e.className='',2500)}
+function copy(t){const f=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('Copied')}catch{toast('Copy failed: select the text manually')}a.remove()};navigator.clipboard?.writeText(t).then(()=>toast('Copied'),f)||f()}
+function dl(n,t,m){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;a.click()}catch{}}
+const NAV=[['home','🏠','Home'],['lib','💊','Library'],['calc','🧮','Calculator'],['scan','📷','Scan'],['fav','★','Favorites'],['set','⚙️','Settings']];
+const dec=()=>S.set.dec;
+const fv=(x,u)=>{const r=x.toFixed(dec());return `${r} ${u}`+(Number(r)!==x?` <span class=mu>(unrounded ${+x.toPrecision(12)})</span>`:'')},ft=(x,u)=>`${x.toFixed(dec())} ${u}`;
+const inc=d=>(!d.protos.length||!d.conc)?`<span class=mu>⚠ Incomplete: ${!d.protos.length?'no protocol':'no concentration'}</span>`:'';
+const card=(d,full)=>`<div class="card drug" data-a=use data-id="${d.id}"><div class=row style="flex-wrap:nowrap;align-items:flex-start"><div style="flex:1"><b>${esc(d.gen)}</b>${d.brand?` <span class=mu>(${esc(d.brand)})</span>`:''}<div class=mu>${esc([d.strength,d.form,d.cat].filter(Boolean).join(' · '))}</div>${inc(d)}</div><button class=g style="flex:none;padding:8px 12px" data-a=fav data-id="${d.id}" aria-label="Favorite">${d.fav?'★':'☆'}</button></div>${full?`<div class=row style="margin-top:8px"><button class=g data-a=edit data-id="${d.id}">Edit</button><button class=g data-a=dup data-id="${d.id}">Duplicate</button><button class=g data-a=arch data-id="${d.id}">${d.arch?'Restore':'Archive'}</button><button class="${S.del===d.id?'d':'g'}" data-a=del data-id="${d.id}">${S.del===d.id?'Confirm delete':'Delete'}</button></div>`:''}</div>`;
+function filt(){const q=S.q.trim().toLowerCase(),qb=norm(q);return S.drugs.filter(d=>(S.cat==='__arch'?d.arch:!d.arch)&&(!S.cat||S.cat==='__arch'||d.cat===S.cat)&&(!q||[d.gen,d.brand,d.ing,d.manu].some(x=>(x||'').toLowerCase().includes(q))||(qb&&norm(d.bc).includes(qb)))).sort((a,b)=>a.gen.localeCompare(b.gen))}
+function renderList(){const el=$('#list');if(!el)return;const L=filt();el.innerHTML=(L.length?L.slice(0,200).map(d=>card(d,1)).join(''):'<p class=mu>No medications found.</p>')+(L.length>200?`<p class=mu>Showing first 200 of ${L.length}. Refine your search.</p>`:'')}
+const sec=(t,a)=>a.length?`<h3>${t}</h3><div class=list>${a.map(d=>card(d)).join('')}</div>`:'';
+const histItem=h=>`<div class=card><b>${esc(h.name)}</b> <span class=mu>${new Date(h.ts).toLocaleString()}</span><pre style="white-space:pre-wrap;margin:6px 0 0;font:inherit;font-size:.9rem">${esc(h.txt)}</pre></div>`;
+/* ===== Views ===== */
+const V={
+home(){const rec=[...S.drugs].filter(d=>d.lu&&!d.arch).sort((a,b)=>b.lu-a.lu).slice(0,4),fav=S.drugs.filter(d=>d.fav&&!d.arch).slice(0,4);
+return `<div class=card><div class=row style="align-items:center;flex-wrap:nowrap"><div><h1>💊 DoseCalc Pro</h1><div class=mu>${S.drugs.length} saved medication${S.drugs.length==1?'':'s'}</div></div><div class=stage><div class=cap></div></div></div><input id=hq placeholder="Search name, brand, ingredient, barcode…" style="margin-top:12px"></div>
+<div class=row style="margin-bottom:12px"><button data-a=go data-id=scan>📷 Scan</button><button data-a=new>＋ Add medication</button><button data-a=go data-id=calc>🧮 Calculator</button><button class=g data-a=go data-id=lib>Library</button></div>
+${S.drugs.length?'':'<div class=warn>Your library is empty. Nothing is preloaded: add your own medications and verified dosing protocols.</div>'}${sec('Recent',rec)}${sec('Favorites',fav)}${S.hist.length?'<h3>Recent calculations</h3>'+S.hist.slice(0,3).map(histItem).join(''):''}<div class=warn>${NOTICE}</div>`},
+lib(){const cats=[...new Set(S.drugs.map(d=>d.cat).filter(Boolean))].sort();return `<div class=row style="align-items:center"><h2 style="flex:1 1 auto">Drug library</h2><button data-a=new style="flex:none">＋ Add</button></div><div class=row><input id=q placeholder="Search generic, brand, ingredient, barcode…" value="${esc(S.q)}" autocomplete=off><select data-f=cat><option value="">All categories</option>${cats.map(c=>`<option ${S.cat===c?'selected':''}>${esc(c)}</option>`).join('')}<option value="__arch" ${S.cat==='__arch'?'selected':''}>Archived</option></select></div><div id=list class=list style="margin-top:12px"></div>`},
+fav(){const f=S.drugs.filter(d=>d.fav);return `<h2>Favorites</h2>${f.length?`<div class=list>${f.map(d=>card(d)).join('')}</div>`:'<p class=mu>Tap ☆ on a medication to add it here.</p>'}<div class=row style="align-items:center"><h2 style="flex:1 1 auto">Calculation history</h2>${S.hist.length?'<button class=g style="flex:none" data-a=hclr>Clear</button>':''}</div>${S.hist.map(histItem).join('')||'<p class=mu>No calculations yet.</p>'}`},
+calc(){const c=S.c,d=drug(c.did),p=d&&d.protos[c.pi||0],o=(a,s)=>a.map(x=>`<option ${x===s?'selected':''}>${x}</option>`).join(''),inp=(k,x='')=>`<input data-k=${k} type=number inputmode=decimal min=0 step=any value="${esc(c[k]??'')}" ${x}>`;
+const sorted=S.drugs.filter(x=>!x.arch).sort((a,b)=>a.gen.localeCompare(b.gen));
+return `<h2>Dose calculator</h2><div class=warn>${NOTICE}</div><div class=g2><div>
+<div class=card><h3>1 · Medication</h3><select data-k=did data-r><option value="">Select medication…</option>${sorted.map(x=>`<option value="${x.id}" ${x.id===c.did?'selected':''}>${esc(x.gen)} ${esc(x.strength)}</option>`).join('')}</select>${d?`<label>Dosing protocol (user-defined, not independently verified)</label><select data-k=pi data-r>${d.protos.map((q,i)=>`<option value=${i} ${i==(c.pi||0)?'selected':''}>${esc(q.name)}</option>`).join('')}</select>${p?`<div class=mu style="margin-top:6px">${esc(mlabel(p,d))}</div>`:'<div class=warn>No protocol saved. Edit this medication to add one.</div>'}`:''}</div>
+<div class="card big"><h3>2 · Patient</h3><div class=row><div><label>Age</label>${inp('age')}</div><div><label>Age unit</label><select data-k=au>${o(['days','months','years'],c.au)}</select></div></div><div class=row><div><label>Weight</label>${inp('w')}</div><div><label>Weight unit</label><select data-k=wu>${o(['kg','g','lb'],c.wu)}</select></div></div><label>Height in cm (BSA only)</label>${inp('h')}</div></div>
+<div><div class=card><h3>3 · Frequency</h3><select data-k=fr data-r>${FREQ.map((f,i)=>`<option value=${i} ${i==(c.fr||0)?'selected':''}>${f[0]}</option>`).join('')}</select>${(c.fr|0)==10?`<label>Administrations per day</label>${inp('cn')}`:''}</div>
+<div class=card><h3>4 · Concentration</h3><div class=row><div><label>Amount</label>${inp('ca')}</div><div><label>Unit</label><select data-k=cu>${o(UN,c.cu)}</select></div><div><label>per … mL</label>${inp('cv')}</div></div><div class=mu>Example 250 mg/5 mL: 250, mg, 5. Leave blank to skip volume.</div></div>
+<button style="width:100%;font-size:1.1rem" data-a=calc>Calculate</button><div id=res style="margin-top:12px">${resHTML(S.res)}</div></div></div>`},
+scan(){const s=S.scan;return `<h2>Barcode scanner</h2><div class=card><video id=vid playsinline muted style="width:100%;max-height:50vh;border-radius:12px;background:#000;display:none"></video><div id=scmsg class=mu>Scans EAN-13/8, UPC-A/E, Code 128 and GS1 DataMatrix via the browser’s BarcodeDetector (Chrome on Android and desktop). Otherwise use manual entry.</div><div class=row style="margin-top:8px"><button data-a=scanstart>Open camera</button><button class=g data-a=scanstop>Stop</button></div></div>
+<div class=card><label>Manual barcode entry</label><div class=row style="flex-wrap:nowrap"><input id=mb inputmode=numeric placeholder="Type or paste code"><button data-a=manual style="flex:none">Look up</button></div></div>
+${s?(s.m?`<h3>Match for ${esc(s.code)}</h3>${card(s.m)}`:`<div class=card><b>No saved medication for ${esc(s.code)}</b><div class=row style="margin-top:8px"><button data-a=newbc>Create medication with this barcode</button></div></div>`):''}<div class=warn>A barcode alone does not establish the correct medication, strength, formulation or dosing. Verify against the package.</div>`},
+edit(){const d=S.ed,v=k=>esc(d[k]??''),sel=(a,s)=>a.map(x=>`<option ${x===s?'selected':''}>${x}</option>`).join(''),f=(l,k,x='')=>`<div><label>${l}</label><input name=${k} value="${v(k)}" ${x}></div>`,nn=(l,k,val)=>`<div><label>${l}</label><input name=${k} type=number step=any min=0 inputmode=decimal value="${esc(val??'')}"></div>`,L=d.lim||{},C=d.conc||{};
+return `<h2>${S.drugs.includes(drug(d.id))?'Edit':'New'} medication</h2>${S.edErr?`<div class=err>${S.edErr.map(esc).join('<br>')}</div>`:''}<div class=warn>User-entered information is user-defined and not independently verified.</div><form id=ef onsubmit="return false"><div class=card><div class=row>${f('Generic name *','gen')}${f('Brand name','brand')}${f('Category','cat','list=cats')}${f('Active ingredient','ing')}</div><datalist id=cats>${[...new Set(S.drugs.map(x=>x.cat).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist><div class=row><div><label>Dosage form</label><select name=form>${sel(FORMS,d.form)}</select></div>${f('Route','route')}${f('Strength','strength')}${f('Manufacturer','manu')}${f('Barcode','bc','inputmode=numeric')}</div></div>
+<div class=card><h3>Dose unit, limits and concentration</h3><div class=row><div><label>Dose unit</label><select name=unit>${sel(UN,d.unit)}</select></div>${nn('Minimum dose','min',L.min)}${nn('Max single dose','maxS',L.maxS)}${nn('Max daily dose','maxD',L.maxD)}</div><div class=row>${nn('Concentration amount','ca',C.a)}<div><label>Conc. unit</label><select name=cu>${sel(UN,C.u||'mg')}</select></div>${nn('per … mL','cv',C.v)}</div><label>Notes</label><textarea name=notes rows=2>${v('notes')}</textarea></div>
+<h3>Dosing protocols</h3><div id=protos>${d.protos.map(prow).join('')}</div><div class=row><button type=button class=g data-a=addp>＋ Add protocol</button><button type=button data-a=save>Save medication</button><button type=button class=g data-a=go data-id=lib>Cancel</button></div></form>`},
+set(){const st=S.set,T=S.tests;return `<h2>Settings</h2><div class=card><div class=row><div><label>Theme</label><select data-s=theme>${['auto','light','dark'].map(x=>`<option ${st.theme===x?'selected':''}>${x}</option>`).join('')}</select></div><div><label>Result decimals</label><select data-s=dec>${[0,1,2,3,4,5,6].map(x=>`<option ${st.dec==x?'selected':''}>${x}</option>`).join('')}</select></div><div><label>Decorative 3D effects</label><select data-s=fx><option value=1 ${st.fx?'selected':''}>On</option><option value=0 ${st.fx?'':'selected'}>Off</option></select></div></div><div class=mu>Rounding applies to final results only; unrounded values are shown when they differ.</div></div>
+<div class=card><h3>Backup and transfer</h3><div class=mu>Data is saved automatically on this device. Export a backup to move your library to another device; downloads can be blocked in some embedded views, so you can also copy the text.</div><div class=row style="margin:8px 0"><button data-a=backup>Export JSON</button><button class=g data-a=csv>Export CSV</button></div><textarea id=bk rows=4 placeholder="Export text appears here"></textarea><div class=row style="margin-top:8px"><button class=g data-a=copybk>Copy</button></div>
+<label>Restore: paste backup JSON or choose a file (merges by medication id)</label><textarea id=rs rows=3></textarea><div class=row style="margin-top:8px"><input type=file id=rf accept=".json,application/json"><button data-a=restore>Restore</button></div></div>
+<div class=card><h3>Calculation engine self-test</h3><button class=g data-a=tests>Run tests</button>${T?`<p><b>${T.filter(x=>x[1]).length}/${T.length} passed</b></p>${T.filter(x=>!x[1]).map(x=>`<div class=err>FAILED: ${esc(x[0])}</div>`).join('')}`:''}</div>
+<div class=warn>${NOTICE}</div>`}};
+const prow=p=>`<div class="card prow"><div class=row><div><label>Name / indication</label><input class=pn value="${esc(p.name)}"></div><div><label>Method</label><select class=pm>${Object.keys(METH).map(m=>`<option value=${m} ${p.method===m?'selected':''}>${METH[m]}</option>`).join('')}</select></div><div><label>Dose (in the unit chosen above)</label><input class=pd type=number step=any min=0 inputmode=decimal value="${esc(p.dose??'')}"></div></div><label>Age rules (age-based only), one per line: minMonths-maxMonths:dose. Leave max empty for no upper limit.</label><textarea class=pr rows=3>${esc(p.rules||'')}</textarea><button type=button class=g data-a=rmp style="margin-top:8px">Remove protocol</button></div>`;
+function resHTML(R){if(!R)return'';if(R.er)return `<div class=err>${R.er.map(esc).join('<br>')}</div>`;const r=R.r,d=R.d,u=d.unit,kv=(a,b)=>`<div class=kv><span>${a}</span><span style="text-align:right">${b}</span></div>`;
+const vol=r.vol.v!==undefined?fv(r.vol.v,'mL'):`<span class=mu>${esc(r.vol.e||r.vol.n)}</span>`;
+return `<div class=card>${r.wn.map(w=>`<div class=warn>⚠ ${esc(w)}</div>`).join('')}${r.vol.e?`<div class=err>${esc(r.vol.e)}</div>`:''}<div class=mu>Dose per administration</div><div class=big1>${fv(r.per,u)}</div>${r.vol.v!==undefined?`<div class=mu>Volume per administration</div><div class=big1>${fv(r.vol.v,'mL')}</div>`:''}
+${kv('Medication',esc(d.gen+' '+d.strength)+' (user-defined profile)')}${kv('Protocol',esc(R.p.name)+': '+esc(mlabel(R.p,d)))}${kv('Patient',esc(R.pt))}${r.bsa?kv('BSA (Mosteller)',fv(r.bsa,'m²')):''}${kv('Total daily dose',fv(r.daily,u))}${kv('Administrations per day',r.n)}${kv('Concentration',R.conc?esc(R.conc):'not set')}${kv('Volume per administration',vol)}${r.cmp.length?kv('Max dose comparison',esc(r.cmp.join('; '))):''}${kv('Formula',esc(r.f))}
+<div class="warn np" style="margin-top:10px">${NOTICE} This is a calculation, not a confirmed safe prescription.</div><div class=row><button class=g data-a=copy>Copy result</button></div></div>`}
+function resText(R){const r=R.r,d=R.d,u=d.unit,x=(v,n)=>v.toFixed(dec())+' '+n;return [`${d.gen} ${d.strength} (${R.p.name})`,`Patient: ${R.pt}`,`Method: ${mlabel(R.p,d)}`,`Dose per administration: ${x(r.per,u)}`,`Total daily dose: ${x(r.daily,u)} (${r.n}/day)`,r.vol.v!==undefined?`Volume per administration: ${x(r.vol.v,'mL')} at ${R.conc}`:'Volume: not calculated',r.cmp.length?r.cmp.join('; '):'','Formula: '+r.f,...r.wn.map(w=>'WARNING: '+w),'User-defined profile; '+NOTICE].filter(Boolean).join('\n')}
+function selDrug(id){const c=S.c,d=drug(id);c.did=id;c.pi=0;S.res=null;if(d){c.ca=d.conc?d.conc.a:'';c.cu=d.conc?d.conc.u:(d.unit||'mg');c.cv=d.conc?d.conc.v:'';d.lu=Date.now();DB.put('drugs',d)}}
+function doCalc(){const c=S.c,d=drug(c.did);if(!d){toast('Select a medication first');return}const p=d.protos[c.pi||0];if(!p){S.res={er:['This medication has no dosing protocol. Edit the profile and add one.']};render();return}
+const pr=E.parse(p.rules),fr=FREQ[c.fr||0],n=fr[1]?fr[1]:N(c.cn),hasC=[c.ca,c.cv].some(x=>x!==''&&x!=null),conc=hasC?{a:N(c.ca),v:N(c.cv),u:c.cu}:null;
+const r=E.calc({method:p.method,dose:N(p.dose),rules:pr.rules,bad:pr.bad,unit:d.unit,age:N(c.age),ageUnit:c.au,w:N(c.w),wUnit:c.wu,h:N(c.h),n,lim:d.lim,conc});
+if(r.er){S.res={er:r.er};render();return}
+const R={r,d,p,conc:conc?`${conc.a} ${conc.u}/${conc.v} mL`:'',pt:`age ${c.age||'n/a'} ${c.age?c.au:''}, weight ${c.w||'n/a'} ${c.w?c.wu:''}${c.h?', height '+c.h+' cm':''}`};R.txt=resText(R);S.res=R;const h={id:uid(),ts:Date.now(),name:d.gen,txt:R.txt};S.hist.unshift(h);DB.put('hist',h);render();$('#res').scrollIntoView({behavior:'smooth'})}
+/* ===== Scanner ===== */
+let stream,timer;
+function stopScan(){clearInterval(timer);stream&&stream.getTracks().forEach(t=>t.stop());stream=null}
+const smsg=t=>{const e=$('#scmsg');if(e)e.textContent=t};
+async function startScan(){stopScan();if(!navigator.mediaDevices?.getUserMedia)return smsg('Camera API unavailable here. Use manual entry.');if(!('BarcodeDetector' in window))return smsg('This browser has no built-in barcode detector (use Chrome on Android or desktop). Use manual entry.');
+try{const fm=(await BarcodeDetector.getSupportedFormats()).filter(f=>['ean_13','ean_8','upc_a','upc_e','code_128','data_matrix'].includes(f)),det=new BarcodeDetector({formats:fm});stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=$('#vid');v.style.display='block';v.srcObject=stream;await v.play();smsg('Point the camera at the barcode…');
+timer=setInterval(async()=>{try{const r=await det.detect(v);if(r.length){stopScan();S.scan={code:r[0].rawValue,m:findBC(r[0].rawValue)};render()}}catch{}},250)}catch(e){stopScan();smsg(e.name==='NotAllowedError'?'Camera permission denied. Allow camera access in browser or app settings, or enter the code manually.':'Camera error: '+e.message)}}
+/* ===== Actions ===== */
+function go(v){S.v=v;S.del=null;S.edErr=null;render();scrollTo(0,0)}
+function render(){stopScan();const st=S.set;document.body.classList.toggle('fx',!!st.fx);st.theme==='auto'?delete document.documentElement.dataset.theme:document.documentElement.dataset.theme=st.theme;
+$('#nav').innerHTML=NAV.map(n=>`<button data-a=go data-id=${n[0]} class="${(S.v==='edit'?'lib':S.v)===n[0]?'on':''}"><i>${n[1]}</i>${n[2]}</button>`).join('');
+$('#main').innerHTML=(S.dbErr?'<div class=err>Storage is unavailable in this browser: nothing you enter will be kept after closing.</div>':'')+V[S.v]();if(S.v==='lib')renderList()}
+const ACT={go:id=>go(id),
+use(id){S.c={au:'years',wu:'kg',fr:0,cu:'mg'};selDrug(id);go('calc')},
+async fav(id){const d=drug(id);d.fav=d.fav?0:1;await DB.put('drugs',d);S.v==='lib'?renderList():render()},
+new(){S.ed=blank();S.dupok=0;go('edit')},newbc(){S.ed=blank(S.scan.code);S.dupok=0;go('edit')},
+edit(id){S.ed=JSON.parse(JSON.stringify(drug(id)));S.dupok=0;go('edit')},
+async dup(id){const d=JSON.parse(JSON.stringify(drug(id)));d.id=uid();d.gen+=' (copy)';d.bc='';d.fav=0;S.drugs.push(d);await DB.put('drugs',d);renderList();toast('Duplicated: edit the copy to adjust it')},
+async arch(id){const d=drug(id);d.arch=d.arch?0:1;await DB.put('drugs',d);renderList()},
+async del(id){if(S.del===id){S.drugs=S.drugs.filter(d=>d.id!==id);await DB.del('drugs',id);S.del=null;toast('Deleted')}else S.del=id;renderList()},
+addp(){$('#protos').insertAdjacentHTML('beforeend',prow({name:'',method:'kgdose'}))},rmp(i,t){t.closest('.prow').remove()},
+async save(){const f=$('#ef').elements,g=n=>f[n].value.trim(),n=n=>N(g(n)),er=[],d=S.ed;
+Object.assign(d,{gen:g('gen'),brand:g('brand'),cat:g('cat'),ing:g('ing'),form:g('form'),route:g('route'),strength:g('strength'),manu:g('manu'),bc:g('bc'),unit:g('unit'),notes:g('notes')});
+d.protos=[...document.querySelectorAll('.prow')].map(r=>({name:r.querySelector('.pn').value.trim(),method:r.querySelector('.pm').value,dose:N(r.querySelector('.pd').value),rules:r.querySelector('.pr').value}));
+const lim={min:n('min'),maxS:n('maxS'),maxD:n('maxD')};d.lim=lim;const a=n('ca'),v=n('cv');d.conc=a===null&&v===null?null:{a,u:g('cu'),v};
+if(!d.gen)er.push('Generic name is required');Object.entries(lim).forEach(([k,x])=>{if(x!==null&&!(x>=0))er.push('Invalid limit: '+k)});
+if(lim.min!==null&&lim.maxS!==null&&lim.min>lim.maxS)er.push('Conflict: minimum dose exceeds maximum single dose');if(lim.maxS!==null&&lim.maxD!==null&&lim.maxS>lim.maxD)er.push('Conflict: maximum single dose exceeds maximum daily dose');
+if(d.conc){if(!(a>0&&v>0))er.push('Concentration needs amount and mL volume, both greater than 0');else if((d.unit==='IU')!==(d.conc.u==='IU'))er.push('Conflict: dose unit and concentration unit are incompatible (IU vs mass)')}
+d.protos.forEach((p,i)=>{const t='Protocol '+(i+1)+': ';if(!p.name)er.push(t+'name required');if(p.method==='age'){const q=E.parse(p.rules);if(!q.rules.length||q.bad.length)er.push(t+'age rules missing or invalid'+(q.bad.length?' ('+q.bad.join(' | ')+')':''))}else if(!(p.dose>=0&&p.dose!==null))er.push(t+'dose required')});
+if(!er.length&&!S.dupok){const x=S.drugs.find(x=>x.id!==d.id&&((norm(d.bc)&&norm(x.bc)===norm(d.bc))||(x.gen.toLowerCase()===d.gen.toLowerCase()&&x.strength.toLowerCase()===d.strength.toLowerCase()&&x.form===d.form)));if(x){S.dupok=1;er.push(`Possible duplicate of "${x.gen} ${x.strength}". Press Save again to save anyway.`)}}
+if(er.length){S.edErr=er;render();scrollTo(0,0);return}
+const i=S.drugs.findIndex(x=>x.id===d.id);i<0?S.drugs.push(d):S.drugs[i]=d;await DB.put('drugs',d);toast('Saved');go('lib')},
+calc:doCalc,copy(){copy(S.res.txt)},
+scanstart:startScan,scanstop(){stopScan()},manual(){const c=$('#mb').value.trim();if(!c)return toast('Enter a barcode');S.scan={code:c,m:findBC(c)};render()},
+async hclr(){S.hist=[];await DB.clr('hist');render()},
+tests(){S.tests=E.tests();render()},
+backup(){const t=JSON.stringify({app:'dosecalc',v:1,drugs:S.drugs,hist:S.hist,settings:S.set});$('#bk').value=t;dl('dosecalc-backup.json',t,'application/json')},
+csv(){const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"',h=['generic','brand','category','ingredient','form','route','strength','manufacturer','barcode','unit','conc_amount','conc_unit','conc_per_mL','min','max_single','max_daily','notes'],t=[h.join(',')].concat(S.drugs.map(d=>[d.gen,d.brand,d.cat,d.ing,d.form,d.route,d.strength,d.manu,d.bc,d.unit,d.conc?.a,d.conc?.u,d.conc?.v,d.lim?.min,d.lim?.maxS,d.lim?.maxD,d.notes].map(q).join(','))).join('\n');$('#bk').value=t;dl('dosecalc-drugs.csv',t,'text/csv')},
+copybk(){const t=$('#bk').value;t?copy(t):toast('Export first')},
+async restore(){let t=$('#rs').value.trim();const f=$('#rf').files[0];if(!t&&f)t=await f.text();if(!t)return toast('Paste JSON or choose a file');
+try{const j=JSON.parse(t);if(!Array.isArray(j.drugs)||j.drugs.some(d=>!d.id||!d.gen||!Array.isArray(d.protos)))throw 0;for(const d of j.drugs){const i=S.drugs.findIndex(x=>x.id===d.id);i<0?S.drugs.push(d):S.drugs[i]=d;await DB.put('drugs',d)}for(const h of j.hist||[])if(!S.hist.some(x=>x.id===h.id)){S.hist.push(h);await DB.put('hist',h)}S.hist.sort((a,b)=>b.ts-a.ts);toast(`Restored ${j.drugs.length} medications`);render()}catch{toast('Invalid backup file')}}};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t)ACT[t.dataset.a]?.(t.dataset.id,t)});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.k)S.c[t.dataset.k]=t.value;if(t.id==='q'){S.q=t.value;renderList()}if(t.id==='hq'){S.q=t.value;go('lib');const q=$('#q');q.focus();q.setSelectionRange(99,99)}});
+document.addEventListener('change',e=>{const t=e.target,k=t.dataset.k;if(k){S.c[k]=t.value;if(k==='did')selDrug(t.value);if(t.dataset.r)render()}if(t.dataset.f){S[t.dataset.f]=t.value;renderList()}
+if(t.dataset.s){const k=t.dataset.s;S.set[k]=k==='dec'?+t.value:k==='fx'?t.value==='1':t.value;DB.put('meta',{k:'set',v:S.set});render()}});
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return;if(e.key==='/'){e.preventDefault();go('lib');$('#q').focus()}else if(e.key==='n')ACT.new();else if(e.key==='c')go('calc')});
+(async()=>{try{await DB.open();S.drugs=await DB.all('drugs');S.hist=(await DB.all('hist')).sort((a,b)=>b.ts-a.ts);const m=(await DB.all('meta')).find(x=>x.k==='set');if(m)Object.assign(S.set,m.v);navigator.storage?.persist?.().catch(()=>{})}catch{S.dbErr=1}render()})();
+</script></body></html>
